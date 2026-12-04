@@ -2,7 +2,7 @@
 layout: about
 title: about
 permalink: /
-subtitle: <a href='https://vit.ac.in/'>VIT Vellore</a>. Student researcher. Final year B.Tech student.
+subtitle: MSc Artificial Intelligence and Machine Learning, <a href='https://www.tu-darmstadt.de/'>TU Darmstadt</a>
 
 profile:
   align: right
@@ -12,17 +12,12 @@ profile:
     <p></p>
     
 news: false  # includes a list of news items
-latest_posts: true  # includes a list of the newest posts
+latest_posts: false # includes a list of the newest posts
 selected_papers: true # includes a list of papers marked as "selected={true}"
 social: true  # includes social icons at the bottom of the page
 ---
 
-I am final year Btech student at [VIT Vellore](https://vit.ac.in/) studying Computer Science. Passionate about AI and machine learning and tech as a whole and I hope to contribute to the cutting-edge of these technologies.
+<!-- Write your bio here -->
+I am Shlok. I am a second year Masters student at TU Darmstadt. I am currently interested in representation learning research and would like to pursue a PhD in the future.
 
-Open to new oppurtunities in these fields and meeting new people and learning from them.
-
-<!--
-Put your address / P.O. box / other info right below your picture. You can also disable any of these elements by editing `profile` property of the YAML header of your `_pages/about.md`. Edit `_bibliography/papers.bib` and Jekyll will render your [publications page](/al-folio/publications/) automatically.
-
-Link to your social media connections, too. This theme is set up to use [Font Awesome icons](https://fontawesome.com/) and [Academicons](https://jpswalsh.github.io/academicons/), like the ones below. Add your Facebook, Twitter, LinkedIn, Google Scholar, or just disable all of them.
--->
+If you have any oppurtunities or would like to discuss research I am always happy to interact. I prefer to be emailed.
