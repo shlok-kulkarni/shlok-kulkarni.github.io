@@ -1,173 +1,139 @@
 {
   "basics": {
-    "name": "Shlok Kulkarni",
-    "label": "Btech student at VIT Vellore",
+    "name": "Shlok Chetan Kulkarni",
+    "label": "MSc student in Artificial Intelligence and Machine Learning, TU Darmstadt",
     "image": "",
-    "email": "shlokchetan.kulkarni2021@vitstudent.ac.in",
+    "email": "",
     "url": "https://shlok-kulkarni.github.io/",
-    "summary": "A prefinal year Btech student at VIT Vellore studying computer science with an interest for AI and ML",
-    "location": {
-      "address": "Q block, Men's Hostel, VIT University",
-      "postalCode": "TN 632018",
-      "city": "Vellore",
-      "countryCode": "India",
-      "region": "Tamil Nadu"
-    },
+    "summary": "",
+    "location": {},
     "profiles": [
       {
         "network": "LinkedIn",
         "username": "shlok-kulkarni61103",
         "url": "https://www.linkedin.com/in/shlok-kulkarni61103/"
+      },
+      {
+        "network": "GitHub",
+        "username": "Sckarge",
+        "url": "https://github.com/Sckarge"
       }
     ]
   },
-  "work": [
-    {
-      "name": "ElasticRun",
-      "position": "Data Science Intern",
-      "url": "https://elastic.run",
-      "startDate": "2023-09-07",
-      "endDate": "2023-12-06",
-      "summary": "I created a boilerplate for RAG based application and then proceeded to work on two usecases - Policy document querying, Sql generation from natural language both using GPT 3.5",
-      "highlights": [
-        "RAG",
-        "LLMs",
-        "LangChain",
-        "Vector Database"
-      ]
-    }
-  ],
   "education": [
     {
-      "institution": "VIT University, Vellore",
+      "institution": "Technische Universität Darmstadt",
+      "location": "Darmstadt, Germany",
+      "url": "https://www.tu-darmstadt.de/",
+      "area": "Artificial Intelligence and Machine Learning",
+      "studyType": "MSc",
+      "startDate": "2025-10",
+      "endDate": "2027-09 (expected)",
+      "courses": [
+        "CGPA: 1.52 / 5.00 (current)"
+      ]
+    },
+    {
+      "institution": "Vellore Institute of Technology",
       "location": "Vellore, India",
       "url": "https://vit.ac.in/",
       "area": "Computer Science",
-      "studyType": "Btech, Computer Science",
-      "startDate": "2021-09-07",
-      "endDate": "",
-      "score": "8.58",
+      "studyType": "B.Tech",
+      "startDate": "2021-09",
+      "endDate": "2025-07",
       "courses": [
-        "Artificial Intelligence",
-        "Computer Networks",
-        "Cryptography",
-        "Internet of Things"
+        "CGPA: 8.95 / 10.0"
       ]
     }
   ],
-  "certificates": [
+  "publications": [
     {
-      "name": "Generative AI with Large Language Models",
-      "date": "2023-08-27",
-      "issuer": "Coursera",
-      "url": "https://www.coursera.org/account/accomplishments/verify/LP7796FJYNZN",
-      "icon": "fa-solid fa-location-dot"
+      "name": "A Physics-Based Hyper Parameter Optimized Federated Multi-Layered Deep Learning Model for Intrusion Detection in IoT Networks",
+      "publisher": "IEEE Access, vol. 13, pp. 21992–22010",
+      "releaseDate": "2025",
+      "url": "https://doi.org/10.1109/ACCESS.2025.3535952",
+      "summary": "C. Jitendra Chandnani, V. Agarwal, S. Chetan Kulkarni, A. Aren, D. G. B. Amali, K. Srinivasan"
     },
     {
-      "name": "Machine Learning Specialisation",
-      "date": "2023-06-21",
-      "issuer": "Coursera",
-      "url": "https://coursera.org/share/38913d418b80e30c6a138af6a0385253",
-      "icon": "fa-solid fa-tag"
-    }   
+      "name": "A Comparative Analysis of Aggregation Methods in Federated Learning on MNIST",
+      "publisher": "Artificial Intelligence and Knowledge Processing (AIKP 2024), CCIS vol. 2228, Springer",
+      "releaseDate": "2025",
+      "url": "https://doi.org/10.1007/978-3-031-73477-9_16",
+      "summary": "V. Agarwal, C. J. Chandnani, S. C. Kulkarni, A. Aren, K. Srinivasan"
+    },
+    {
+      "name": "Integrating Spectral, Textural, and Object-Based Features for Robust Land Use/Land Cover Classification Approach on the City of Chicago",
+      "publisher": "2025 IEEE 4th World Conference on Applied Intelligence and Computing (AIC), pp. 648–654",
+      "releaseDate": "2025",
+      "url": "https://doi.org/10.1109/AIC66080.2025.11211866",
+      "summary": "S. Chetan Kulkarni, C. J. Chandnani"
+    },
+    {
+      "name": "A New Framework with Convoluted Oscillatory Neural Network for Efficient Object-Based Land Use and Land Cover Classification on Remote Sensing Images",
+      "publisher": "Frontiers in Artificial Intelligence, vol. 8",
+      "releaseDate": "2025",
+      "url": "https://doi.org/10.3389/frai.2025.1696859",
+      "summary": "C. J. Chandnani, S. C. Kulkarni, G. B. Amali D, R. Selvaraj"
+    }
+  ],
+  "work": [
+    {
+      "name": "ElasticRun",
+      "position": "Data Science Intern, Pune, India",
+      "url": "https://elastic.run",
+      "startDate": "2023-08",
+      "endDate": "2023-12",
+      "summary": "",
+      "highlights": [
+        "Developed a Retrieval-Augmented Generation (RAG) tool to automate HR queries using internal documents.",
+        "Extended the RAG implementation to enable SQL query generation from natural language inputs."
+      ]
+    }
+  ],
+  "awards": [
+    {
+      "title": "Raman Research Award",
+      "date": "2025",
+      "awarder": "VIT Vellore",
+      "url": "",
+      "summary": "Awarded for: A Physics-Based Hyperparameter-Optimized Federated Deep Learning Model for Intrusion Detection in IoT Networks"
+    },
+    {
+      "title": "ELIZA Research-Oriented Master's Scholarship",
+      "date": "2025",
+      "awarder": "TU Darmstadt",
+      "url": "",
+      "summary": "Awarded for outstanding potential in AI research (ELIZA programme)"
+    }
   ],
   "skills": [
     {
-      "name": "Machine learning",
-      "level": "Intermediate",
-      "icon": "fa-solid fa-hashtag",
-      "keywords": [
-        "Python","Self attention","Multi-layer perceptrons","Neural networks"
-      ]
-    },
-    {
       "name": "Programming",
-      "level": "Intermediate",
-      "icon": "fa-solid fa-hashtag",
+      "level": "",
+      "icon": "fa-solid fa-code",
       "keywords": [
-        "C","CPP","Python","Java"
+        "Python",
+        "C",
+        "C++"
       ]
     }
   ],
   "languages": [
     {
       "language": "English",
-      "fluency": "Fluent"
+      "fluency": "C1"
     },
     {
       "language": "Hindi",
-      "fluency": "Fluent"
+      "fluency": "Native"
     },
     {
       "language": "Marathi",
-      "fluency" : "Native speaker"
-    }
-  ],
-  "interests": [
-    {
-      "name": "Electronics",
-      "icon": "fa-solid fa-tag",
-      "keywords": [
-        "Microcontrollers"
-      ]
+      "fluency": "Native"
     },
     {
-      "name": "Low level programming",
-      "icon": "fa-solid fa-tag",
-      "keywords": [
-        "OS", "Networks"
-      ]
-    }
-  ],
-  "projects": [
-    {
-      "name": "Multimodal sarcasm detection",
-      "summary": "Ongoing research to create a better model to detect sarcasm using mulitple modalities like video, audio and text",
-      "highlights": [
-        "NLP",
-        "AI",
-        "LLMs",
-        "Sentiment analysis"
-      ],
-      "startDate": "2024-01-01",
-      "endDate": "",
-      "url": "https://github.com/Sckarge/Multimodal_sarcasm_detection"
-    },
-    {
-      "name": "AIDA(AI Digital Assistant)",
-      "summary": "Developed a Document QA application utilizing RAG for querying documents with GPT 3.5 and Cognitive Search.",
-      "highlights": [
-        "RAG",
-        "LLM",
-        "Vector Database"
-      ],
-      "startDate": "2023-08-07",
-      "endDate": "2023-10-10",
-      "url": "aida.elasticrun.in"
-    },
-    {
-      "name": "SQL Generation Workflow",
-      "summary": "Engineered a workflow for SQL generation by cataloging the company’s database and past queries using RAG.",
-      "highlights": [
-        "SQL",
-        "LLM",
-        "RAG"
-      ],
-      "startDate": "2023-10-10",
-      "endDate": "2023-06-11",
-      "url": ""
-    },  
-    {
-      "name": "RAG Model Performance Auto-Evaluation ",
-      "summary": "Created a script to evaluate the performance of the RAG model using another Language Model like GPT-4 using metrics defined in plaintext.",
-      "highlights": [
-        "Auto-eval",
-        "LLM",
-        "Metrics"
-      ],
-      "startDate": "2023-11-07",
-      "endDate": "2023-12-06",
-      "url": ""
+      "language": "German",
+      "fluency": "B1"
     }
   ]
 }
