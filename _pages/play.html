@@ -2,7 +2,7 @@
 layout: page
 permalink: /play/
 title: play
-description: Deadline Dash. Outrun the deadlines, dodge Reviewer 2, grab the coffee.
+description:
 nav: true
 nav_order: 6
 ---
@@ -19,8 +19,6 @@ nav_order: 6
     border: 1px solid var(--global-divider-color); border-radius: 6px; outline: none; cursor: pointer;
   }
   .dd-canvas:focus-visible { box-shadow: 0 0 0 2px var(--global-theme-color); }
-  .dd-help { font-size: 0.9rem; color: var(--global-text-color-light); margin-top: 0.8rem; }
-  .dd-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; font-size: 0.9rem; color: var(--global-text-color); margin-top: 0.4rem; }
 </style>
 
 <div class="dd-wrap">
@@ -30,17 +28,8 @@ nav_order: 6
   </div>
 
   <canvas id="dd-canvas" class="dd-canvas" tabindex="0"
-          aria-label="Deadline Dash. Press Space or tap to jump, press again in the air to double jump."></canvas>
+          aria-label="Lone Grad Student. Up arrow or W to jump, again in the air to double jump. Down arrow or S to drop out of a jump, or hold it on the ground to crouch."></canvas>
 
-  <p class="dd-help">
-    <b>Space</b> / <b>↑</b> / <b>tap</b> to jump. Press again in mid-air for a double jump.
-  </p>
-  <div class="dd-legend">
-    <span>🐛 bugs and 📚 deadlines: jump over them</span>
-    <span>☁️ Reviewer 2: don't jump into it</span>
-    <span>☕ coffee: +50</span>
-    <span>🌀 reach 10,000 to meet the boss</span>
-  </div>
 </div>
 
 <script>
@@ -49,9 +38,10 @@ nav_order: 6
 
   // ---------- constants (logical units; canvas is scaled to fit) ----------
   var W = 760, H = 230, GROUND = 190;
-  var GRAVITY = 2300, JUMP_V = 760, DOUBLE_JUMP_V = 640;
+  var GRAVITY = 2300, JUMP_V = 760, DOUBLE_JUMP_V = 640, FAST_FALL_V = 1150;
+  var STAND = { w: 26, h: 38 }, CROUCH = { w: 34, h: 22 };
   var START_SPEED = 330, MAX_SPEED = 820, ACCEL = 9;   // px/s, px/s per second
-  var STORAGE_KEY = "deadline-dash-best";
+  var STORAGE_KEY = "deadline-dash-best";   // old key kept so existing best scores survive the rename
   var BOSS_EVERY = 10000;
   var HIGH_THOUGHTS = ["WHY?", "what's the point", "who am I?", "and then what?", "is this it?"];
 
@@ -64,6 +54,7 @@ nav_order: 6
   bestEl.textContent = String(best);
 
   var game;   // reset() fills this in
+  var input = { down: false };
 
   function readBest() {
     try { var v = parseInt(window.localStorage.getItem(STORAGE_KEY), 10); return isNaN(v) ? 0 : v; }
@@ -131,22 +122,29 @@ nav_order: 6
   function spawnObstacle() {
     var r = Math.random();
     var difficulty = (game.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
-    // fairness: you can't be mid-jump over a ground obstacle when Reviewer 2 arrives,
-    // and you need a moment after ducking under Reviewer 2 before the next jump
-    if (r >= 0.78 && game.lastKind && game.lastKind !== "reviewer" && game.sinceSpawn < 1.05) r = 0;
-    if (r < 0.78 && game.lastKind === "reviewer" && game.sinceSpawn < 0.8) r = 0.9;
+    var lastAir = game.lastKind === "reviewer" || game.lastKind === "reviewer-low";
+    // the low Reviewer 2 only shows up once you've had ~15s to warm up
+    if (r >= 0.84 && difficulty < 0.15) r = 0.7;
+    // fairness: you can't be mid-jump over a ground obstacle when a Reviewer 2 arrives,
+    // and you need a moment after ducking under one before the next jump
+    if (r >= 0.66 && game.lastKind && !lastAir && game.sinceSpawn < 1.05) r = 0;
+    if (r < 0.66 && lastAir && game.sinceSpawn < 0.8) r = 0.7;
     game.sinceSpawn = 0;
-    if (r < 0.42) {
+    if (r < 0.36) {
       game.obstacles.push({ kind: "bug", x: W + 20, y: GROUND, w: 30, h: 20 });
       game.lastKind = "bug";
-    } else if (r < 0.78) {
+    } else if (r < 0.66) {
       var tall = 34 + Math.floor(Math.random() * (difficulty > 0.4 ? 30 : 18));
       game.obstacles.push({ kind: "stack", x: W + 20, y: GROUND, w: 24 + (Math.random() < 0.3 ? 18 : 0), h: tall });
       game.lastKind = "stack";
-    } else {
+    } else if (r < 0.84) {
       // Reviewer 2 floats just above head height: stay grounded to pass under it
-      game.obstacles.push({ kind: "reviewer", x: W + 20, y: GROUND - 50, w: 50, h: 28, bob: Math.random() * 6 });
+      game.obstacles.push({ kind: "reviewer", x: W + 20, y: GROUND - 50, w: 50, h: 28, bob: Math.random() * 6, amp: 4 });
       game.lastKind = "reviewer";
+    } else {
+      // low Reviewer 2 at standing height: crouch under it or jump over it
+      game.obstacles.push({ kind: "reviewer", low: true, x: W + 20, y: GROUND - 27, w: 50, h: 28, bob: Math.random() * 6, amp: 2 });
+      game.lastKind = "reviewer-low";
     }
     // gap in seconds; shrinks a little as speed rises but stays fair for double jumps
     var minGap = 0.95 - 0.15 * difficulty;   // always longer than one jump (~0.66s airtime)
@@ -186,6 +184,9 @@ nav_order: 6
     p.vy += GRAVITY * dt;
     p.y += p.vy * dt;
     if (p.y >= GROUND) { p.y = GROUND; p.vy = 0; p.jumps = 0; p.grounded = true; }
+    p.crouch = p.grounded && input.down;
+    var size = p.crouch ? CROUCH : STAND;
+    p.w = size.w; p.h = size.h;
 
     // spawn
     if (!game.boss && score() >= game.bossAt) startBoss();
@@ -211,7 +212,7 @@ nav_order: 6
     var box = { x: p.x, y: p.y, w: p.w, h: p.h };
     for (var i = 0; i < game.obstacles.length; i++) {
       var o = game.obstacles[i];
-      var ob = { x: o.x, y: o.kind === "reviewer" ? o.y + Math.sin(game.time * 4 + o.bob) * 4 : o.y, w: o.w, h: o.h };
+      var ob = { x: o.x, y: o.kind === "reviewer" ? o.y + Math.sin(game.time * 4 + o.bob) * o.amp : o.y, w: o.w, h: o.h };
       if (hit(box, ob, 5)) { gameOver(o.kind); return; }
     }
     game.coffees = game.coffees.filter(function (c) {
@@ -311,6 +312,15 @@ nav_order: 6
     else if (p.jumps < 2) { p.vy = -DOUBLE_JUMP_V; p.jumps = 2; }
   }
 
+  // ↓ / S: in the air, cancel the jump and drop fast; on the ground, crouch while held
+  function pressDown() {
+    input.down = true;
+    if (game.state !== "running") return;
+    var p = game.player;
+    if (!p.grounded) { p.vy = Math.max(p.vy, FAST_FALL_V); p.jumps = 2; }
+  }
+  function releaseDown() { input.down = false; }
+
   // ---------- drawing ----------
   function roundRect(x, y, w, h, r) {
     ctx.beginPath();
@@ -323,6 +333,7 @@ nav_order: 6
   }
 
   function drawPlayer(p) {
+    if (p.crouch) { drawCrouched(p); return; }
     var c = palette, x = p.x, top = p.y - p.h;
     var run = game.state === "running" && p.grounded;
     var phase = run ? Math.sin(game.distance / 9) : 0;
@@ -360,6 +371,30 @@ nav_order: 6
     }
   }
 
+  function drawCrouched(p) {
+    var c = palette, x = p.x, top = p.y - p.h;
+    var phase = game.state === "running" ? Math.sin(game.distance / 7) : 0;
+    ctx.strokeStyle = c.text; ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x + 8, p.y - 6); ctx.lineTo(x + 6 + phase * 4, p.y);
+    ctx.moveTo(x + 16, p.y - 6); ctx.lineTo(x + 18 - phase * 4, p.y);
+    ctx.stroke();
+    ctx.fillStyle = c.theme;                         // hunched hoodie
+    roundRect(x, top + 6, p.w - 10, p.h - 10, 7); ctx.fill();
+    ctx.fillStyle = c.text;                          // head pushed forward
+    ctx.beginPath(); ctx.arc(x + p.w - 7, top + 9, 8.5, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = c.bg; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x + p.w - 6, top + 8, 2.6, 0, 6.283);
+    ctx.moveTo(x + p.w + 2.6, top + 8);
+    ctx.arc(x + p.w, top + 8, 2.6, 0, 6.283);
+    ctx.stroke();
+    if (game.state === "over") {
+      ctx.fillStyle = c.text; ctx.font = "bold 14px monospace"; ctx.textAlign = "center";
+      ctx.fillText("x_x", x + p.w / 2, top - 6);
+    }
+  }
+
   function drawBug(o) {
     var c = palette, cx = o.x + o.w / 2, cy = o.y - 9;
     var wiggle = Math.sin(game.time * 20) * 2;
@@ -389,7 +424,7 @@ nav_order: 6
   }
 
   function drawReviewer(o) {
-    var c = palette, y = o.y + Math.sin(game.time * 4 + o.bob) * 4, top = y - o.h;
+    var c = palette, y = o.y + Math.sin(game.time * 4 + o.bob) * o.amp, top = y - o.h;
     ctx.fillStyle = c.text;
     ctx.beginPath();
     ctx.arc(o.x + 12, top + 16, 12, 0, 6.283);
@@ -555,14 +590,14 @@ nav_order: 6
 
     if (game.state === "ready") {
       centerText([
-        { text: "DEADLINE DASH", font: "bold 22px monospace", color: c.text },
-        { text: "Press Space or tap to start", font: "14px monospace", color: c.muted }
+        { text: "LONE GRAD STUDENT", font: "bold 22px monospace", color: c.text },
+        { text: "Press ↑ / W or tap to start", font: "14px monospace", color: c.muted }
       ]);
     } else if (game.state === "over") {
       centerText([
         { text: game.reason, font: "bold 18px monospace", color: c.text },
         { text: (game.newBest ? "New best: " : "Score: ") + score(), font: "14px monospace", color: game.newBest ? c.theme : c.muted },
-        { text: "Space or tap to resubmit", font: "13px monospace", color: c.muted }
+        { text: "↑ / W or tap to resubmit", font: "13px monospace", color: c.muted }
       ]);
     }
   }
@@ -579,23 +614,46 @@ nav_order: 6
   }
 
   // ---------- input ----------
-  function isJumpKey(e) { return e.code === "Space" || e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W"; }
+  function isUpKey(e) { return e.key === "ArrowUp" || e.key === "w" || e.key === "W"; }
+  function isDownKey(e) { return e.key === "ArrowDown" || e.key === "s" || e.key === "S"; }
 
-  canvas.addEventListener("keydown", function (e) {
-    if (isJumpKey(e)) { e.preventDefault(); if (!e.repeat) jump(); }
-  });
-  // also accept Space anywhere on the page while the game is in view and running,
-  // so players don't have to click the canvas first
-  window.addEventListener("keydown", function (e) {
-    if (document.activeElement === canvas || !isJumpKey(e)) return;
+  // keys work anywhere on the page while the game is on screen, so players don't have to click it first
+  function gameKeysActive() {
+    if (document.activeElement === canvas) return true;
     var tag = (document.activeElement && document.activeElement.tagName) || "";
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A") return;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") return false;
     var r = canvas.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > window.innerHeight) return;
+    return r.bottom > 0 && r.top < window.innerHeight;
+  }
+  window.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var up = isUpKey(e), down = isDownKey(e);
+    if ((!up && !down) || !gameKeysActive()) return;
     e.preventDefault();
-    if (!e.repeat) jump();
+    if (e.repeat) return;
+    if (up) jump(); else pressDown();
   });
-  canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); canvas.focus(); jump(); });
+  window.addEventListener("keyup", function (e) { if (isDownKey(e)) releaseDown(); });
+  window.addEventListener("blur", releaseDown);
+
+  // touch / mouse: top half jumps, holding the bottom half drops or crouches
+  var downPointer = null;
+  canvas.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    canvas.focus();
+    var r = canvas.getBoundingClientRect();
+    var lowerHalf = (e.clientY - r.top) > r.height * 0.55;
+    if (lowerHalf && game.state === "running") {
+      downPointer = e.pointerId;
+      if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+      pressDown();
+    } else {
+      jump();
+    }
+  });
+  function endPointer(e) { if (e.pointerId === downPointer) { downPointer = null; releaseDown(); } }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
 
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", function () { last = null; });
