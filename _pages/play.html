@@ -20,6 +20,49 @@ nav_order: 6
     border: 1px solid var(--global-divider-color); border-radius: 6px; outline: none; cursor: pointer;
   }
   .dd-canvas:focus-visible { box-shadow: 0 0 0 2px var(--global-theme-color); }
+
+  /* the big red button */
+  .ai-toggle-wrap { text-align: center; margin: 1.6rem 0 0.4rem; }
+  .ai-big-red {
+    background: #d62828; color: #fff; border: none; border-radius: 999px;
+    font-size: 1.35rem; font-weight: 800; letter-spacing: 0.04em; padding: 0.85rem 2.6rem;
+    box-shadow: 0 6px 0 #8a1212, 0 10px 18px rgba(0, 0, 0, 0.25); cursor: pointer;
+    transition: transform 0.06s ease, box-shadow 0.06s ease;
+  }
+  .ai-big-red:hover { background: #e63131; }
+  .ai-big-red:active { transform: translateY(4px); box-shadow: 0 2px 0 #8a1212, 0 4px 8px rgba(0, 0, 0, 0.25); }
+  .ai-big-red:focus-visible { outline: 3px solid var(--global-theme-color); outline-offset: 4px; }
+  .ai-big-red.ai-on { font-size: 1rem; padding: 0.6rem 1.8rem; }
+
+  /* AI panel */
+  .ai-panel { margin-top: 1.2rem; color: var(--global-text-color); }
+  .ai-panel[hidden] { display: none; }
+  .ai-lead { margin-bottom: 0.8rem; }
+  .ai-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .ai-btn {
+    background: var(--global-theme-color); color: var(--global-bg-color); border: none;
+    border-radius: 4px; padding: 0.4rem 1rem; font-size: 0.95rem; cursor: pointer;
+  }
+  .ai-btn.secondary { background: transparent; color: var(--global-text-color); border: 1px solid var(--global-divider-color); }
+  .ai-btn:disabled { opacity: 0.45; cursor: default; }
+  .ai-btn[hidden] { display: none; }
+  .ai-status { font-size: 0.9rem; color: var(--global-text-color-light); margin: 0.6rem 0; min-height: 1.4em; }
+  .ai-stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0.4rem 1rem;
+    font-family: monospace; font-size: 0.9rem; margin-bottom: 0.6rem;
+  }
+  .ai-stats b { display: block; color: var(--global-theme-color); font-size: 1.05rem; }
+  .ai-chart { display: block; width: 100%; border: 1px solid var(--global-divider-color); border-radius: 6px; }
+  .ai-panel details { margin-top: 1rem; }
+  .ai-panel summary { cursor: pointer; font-weight: 600; }
+  .ai-param { margin: 0.8rem 0; }
+  .ai-param label { display: inline-block; min-width: 14rem; font-size: 0.95rem; }
+  .ai-param select {
+    background: var(--global-bg-color); color: var(--global-text-color);
+    border: 1px solid var(--global-divider-color); border-radius: 4px; padding: 0.15rem 0.3rem;
+  }
+  .ai-hint { font-size: 0.85rem; color: var(--global-text-color-light); margin: 0.2rem 0 0; }
+  .ai-how p, .ai-how li { font-size: 0.92rem; }
 </style>
 
 <div class="dd-wrap">
@@ -30,6 +73,61 @@ nav_order: 6
 
   <canvas id="dd-canvas" class="dd-canvas" tabindex="0"
           aria-label="Lone Grad Student. Up arrow or W to jump, again in the air to double jump. Down arrow or S to drop out of a jump, or hold it on the ground to crouch."></canvas>
+
+  <div class="ai-toggle-wrap">
+    <button type="button" id="ai-toggle" class="ai-big-red">Use AI?</button>
+  </div>
+
+  <section id="ai-panel" class="ai-panel" hidden aria-label="AI training">
+    <p class="ai-lead">
+      A Deep Q-Network learns to play this game from scratch, right here in your browser.
+      It starts out pressing random buttons. Training runs fast-forward on the screen above, and every few
+      episodes it stops to play one run at normal speed, so you can see how much it has learned.
+    </p>
+
+    <div class="ai-controls">
+      <button type="button" id="ai-start" class="ai-btn">Start training</button>
+      <button type="button" id="ai-skip" class="ai-btn secondary" hidden>Skip this run ▶▶</button>
+      <button type="button" id="ai-reset" class="ai-btn secondary" disabled>Reset</button>
+    </div>
+    <p class="ai-status" id="ai-status" aria-live="polite"></p>
+
+    <div class="ai-stats">
+      <span>Episodes<b id="ai-episodes">0</b></span>
+      <span>Steps<b id="ai-steps">0</b></span>
+      <span>Exploration ε<b id="ai-eps">1.00</b></span>
+      <span>Avg score (20)<b id="ai-avg">-</b></span>
+      <span>Best score<b id="ai-best">-</b></span>
+      <span>Speed<b id="ai-speed">-</b></span>
+    </div>
+    <canvas id="ai-chart" class="ai-chart" aria-label="Score per episode"></canvas>
+
+    <details class="ai-params" open>
+      <summary>Hyperparameters</summary>
+      <div id="ai-param-list"></div>
+      <p class="ai-hint">
+        Results vary from run to run (DQN is famously finicky). If the average suddenly drops, it has
+        "forgotten" something it knew; keep watching, it usually recovers.
+      </p>
+      <button type="button" id="ai-defaults" class="ai-btn secondary">Restore recommended</button>
+    </details>
+
+    <details class="ai-how">
+      <summary>How it works</summary>
+      <ul>
+        <li><b>What it sees:</b> not pixels, but 26 numbers: its own height and speed, whether it's crouching,
+          the game speed, and the distance, type and size of the next two obstacles and the nearest coffee.</li>
+        <li><b>What it can do:</b> the same three buttons you have: wait, jump, or down (drop / crouch),
+          chosen 15 times per second.</li>
+        <li><b>Reward:</b> +0.1 for every step it survives, +0.3 per coffee, +2 for beating the boss, −1 for dying.</li>
+        <li><b>Learning:</b> a small neural network (two hidden layers) estimates how much future reward each
+          button is worth. It learns from random samples of past experience (a replay memory), against a
+          slowly updated copy of itself (a target network), using Double DQN targets. All of it is plain
+          JavaScript written for this page, with no machine-learning library.</li>
+        <li><b>Exploration:</b> at first it acts randomly (ε = 1), then gradually trusts its own estimates more.</li>
+      </ul>
+    </details>
+  </section>
 
 </div>
 
@@ -54,8 +152,10 @@ nav_order: 6
   var best = readBest();
   bestEl.textContent = String(best);
 
-  var game;   // reset() fills this in
-  var input = { down: false };
+  // `game` is whichever game is currently being simulated or drawn. The human's game and the
+  // AI's games are separate objects; withGame() swaps `game` for the duration of a call.
+  var game;
+  var human;
 
   function readBest() {
     try { var v = parseInt(window.localStorage.getItem(STORAGE_KEY), 10); return isNaN(v) ? 0 : v; }
@@ -65,8 +165,8 @@ nav_order: 6
     try { window.localStorage.setItem(STORAGE_KEY, String(v)); } catch (e) { /* ignore */ }
   }
 
-  function reset(state) {
-    game = {
+  function newGame(state, opts) {
+    return {
       state: state,               // "ready" | "running" | "over"
       speed: START_SPEED,
       distance: 0,
@@ -81,13 +181,23 @@ nav_order: 6
       popups: [],
       shake: 0,
       boss: null,
-      bossAt: BOSS_EVERY,
+      bossAt: (opts && opts.bossAt) || BOSS_EVERY,
       bossLevel: 0,
+      down: false,                 // is "down" (crouch / drop) currently held?
+      events: { coffee: 0, boss: 0 },
       player: { x: 70, y: GROUND, vy: 0, w: 26, h: 38, jumps: 0, grounded: true },
       clouds: [
         { x: 120, y: 40, s: 1 }, { x: 430, y: 62, s: 0.8 }, { x: 650, y: 34, s: 1.1 }
       ]
     };
+  }
+
+  function resetHuman(state) { human = newGame(state); game = human; }
+
+  function withGame(g, fn) {
+    var prev = game;
+    game = g;
+    try { return fn(); } finally { game = prev; }
   }
 
   function score() { return Math.floor(game.distance / 12) + game.bonus; }
@@ -185,7 +295,7 @@ nav_order: 6
     p.vy += GRAVITY * dt;
     p.y += p.vy * dt;
     if (p.y >= GROUND) { p.y = GROUND; p.vy = 0; p.jumps = 0; p.grounded = true; }
-    p.crouch = p.grounded && input.down;
+    p.crouch = p.grounded && game.down;
     var size = p.crouch ? CROUCH : STAND;
     p.w = size.w; p.h = size.h;
 
@@ -219,6 +329,7 @@ nav_order: 6
     game.coffees = game.coffees.filter(function (c) {
       if (hit(box, { x: c.x, y: c.y, w: c.w, h: c.h }, 0)) {
         game.bonus += 50;
+        game.events.coffee += 1;
         game.popups.push({ x: c.x, y: c.y - 26, t: 0, text: "+50" });
         if (game.boss && game.boss.phase === "fight") {
           game.boss.hp -= 22;
@@ -229,8 +340,6 @@ nav_order: 6
       }
       return c.x + c.w > -10;
     });
-
-    scoreEl.textContent = String(score());
   }
 
   var DEATH_LINES = {
@@ -263,6 +372,7 @@ nav_order: 6
       if (b.hp <= 0) {
         b.hp = 0; b.phase = "outro"; b.t = 0;
         game.bonus += 1000;
+        game.events.boss += 1;
         game.popups.push({ x: W / 2 - 9, y: 120, t: -0.3, d: 1.8, text: "+1000  CRISIS AVERTED" });
       }
     } else {                            // outro: drift away, then resume normal play
@@ -296,18 +406,18 @@ nav_order: 6
     game.state = "over";
     game.reason = DEATH_LINES[kind];
     game.shake = 0.25;
-    var s = score();
-    if (s > best) { best = s; writeBest(s); game.newBest = true; }
-    bestEl.textContent = String(best);
-    scoreEl.textContent = String(s);
   }
 
   function jump() {
     if (game.state === "ready") { game.state = "running"; }
     else if (game.state === "over") {
       if (game.shake > 0) return;      // brief pause so a held key doesn't instantly restart
-      reset("running"); scoreEl.textContent = "0"; return;
+      resetHuman("running"); scoreEl.textContent = "0"; return;
     }
+    jumpPhysics();
+  }
+
+  function jumpPhysics() {
     var p = game.player;
     if (p.grounded) { p.vy = -JUMP_V; p.grounded = false; p.jumps = 1; }
     else if (p.jumps < 2) { p.vy = -DOUBLE_JUMP_V; p.jumps = 2; }
@@ -315,12 +425,12 @@ nav_order: 6
 
   // ↓ / S: in the air, cancel the jump and drop fast; on the ground, crouch while held
   function pressDown() {
-    input.down = true;
+    game.down = true;
     if (game.state !== "running") return;
     var p = game.player;
     if (!p.grounded) { p.vy = Math.max(p.vy, FAST_FALL_V); p.jumps = 2; }
   }
-  function releaseDown() { input.down = false; }
+  function releaseDown() { game.down = false; }
 
   // ---------- drawing ----------
   function roundRect(x, y, w, h, r) {
@@ -540,7 +650,8 @@ nav_order: 6
     });
   }
 
-  function draw() {
+  function draw(g) {
+    if (g && g !== game) { withGame(g, function () { draw(); }); return; }
     if (!palette) readColors();
     var c = palette;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -603,23 +714,594 @@ nav_order: 6
     }
   }
 
-  // ---------- loop ----------
-  var last = null;
+  // =====================================================================
+  //  AI: a Deep Q-Network that learns to play, trained live in the browser
+  // =====================================================================
+  var STEP = 1 / 60;                 // fixed physics step for everyone (human and AI)
+  var FRAME_SKIP = 4;                // the agent picks an action every 4 frames (15 per second)
+  var ACTIONS = ["wait", "jump", "down"];
+  var OBS = 26;                      // size of the state vector the network sees
+  var R_ALIVE = 0.1, R_DEATH = -1, R_COFFEE = 0.3, R_BOSS = 2;
+  var EPS_END = 0.05, WARMUP = 1000, MAX_EP_STEPS = 4000, BOSS_PRACTICE = 0.2;
+  var WATCH_CAP = 60;                // seconds; a good agent could otherwise run forever
+
+  // ----- what the agent sees: hand-made features, not pixels -----
+  function obstacleFeatures(o, p, out, k) {
+    if (!o) { out[k] = 1.5; for (var i = 1; i < 8; i++) out[k + i] = 0; return; }
+    var air = (o.kind === "reviewer" && !o.low) || (o.kind === "thought" && o.air);
+    var low = o.kind === "reviewer" && !!o.low;
+    out[k] = (o.x - (p.x + p.w)) / W;                     // distance ahead
+    out[k + 1] = (!air && !low) ? 1 : 0;                  // ground obstacle: jump
+    out[k + 2] = air ? 1 : 0;                             // head-height: stay down
+    out[k + 3] = low ? 1 : 0;                             // standing-height: crouch or jump
+    out[k + 4] = o.w / 100;
+    out[k + 5] = o.h / 80;
+    out[k + 6] = (GROUND - o.y) / 100;                    // how high its bottom edge is
+    out[k + 7] = o.kind === "reviewer" ? 0.15 : o.kind === "thought" ? 0.1 : 0;  // extra speed
+  }
+
+  function observe(g, out) {
+    var p = g.player, a = null, b = null, cf = null, i;
+    out[0] = (GROUND - p.y) / 150;
+    out[1] = p.vy / 1200;
+    out[2] = p.grounded ? 1 : 0;
+    out[3] = p.crouch ? 1 : 0;
+    out[4] = p.jumps >= 2 ? 1 : 0;
+    out[5] = (g.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+    out[6] = g.boss ? 1 : 0;
+    for (i = 0; i < g.obstacles.length; i++) {
+      var o = g.obstacles[i];
+      if (o.x + o.w <= p.x - 4) continue;                 // already behind us
+      if (!a || o.x < a.x) { b = a; a = o; } else if (!b || o.x < b.x) { b = o; }
+    }
+    obstacleFeatures(a, p, out, 7);
+    obstacleFeatures(b, p, out, 15);
+    for (i = 0; i < g.coffees.length; i++) {
+      var c = g.coffees[i];
+      if (c.x + c.w > p.x && (!cf || c.x < cf.x)) cf = c;
+    }
+    out[23] = cf ? (cf.x - (p.x + p.w)) / W : 1.5;
+    out[24] = cf ? (GROUND - cf.y) / 150 : 0;
+    out[25] = cf ? 1 : 0;
+    return out;
+  }
+
+  // the agent presses the same three "buttons" a person can
+  function applyAction(a) {
+    if (a === 2) { if (!game.down) pressDown(); }
+    else {
+      if (game.down) releaseDown();
+      if (a === 1) jumpPhysics();
+    }
+  }
+
+  // ----- a tiny multilayer perceptron, written by hand -----
+  function gauss() {
+    var u = 1 - Math.random(), v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v);
+  }
+
+  function Net(sizes) {
+    this.sizes = sizes;
+    this.L = sizes.length - 1;
+    this.W = []; this.b = [];
+    for (var l = 0; l < this.L; l++) {
+      var nin = sizes[l], nout = sizes[l + 1], w = new Float32Array(nin * nout);
+      var sd = Math.sqrt(2 / nin) * (l === this.L - 1 ? 0.1 : 1);      // He init; small output layer
+      for (var i = 0; i < w.length; i++) w[i] = gauss() * sd;
+      this.W.push(w);
+      this.b.push(new Float32Array(nout));
+    }
+  }
+  Net.prototype.makeActs = function (B) {
+    var acts = [null];
+    for (var l = 0; l < this.L; l++) acts.push(new Float32Array(B * this.sizes[l + 1]));
+    return acts;
+  };
+  Net.prototype.copyFrom = function (o) {
+    for (var l = 0; l < this.L; l++) { this.W[l].set(o.W[l]); this.b[l].set(o.b[l]); }
+  };
+  // batched forward pass: ReLU hidden layers, linear output (one Q-value per action)
+  Net.prototype.forward = function (X, B, acts) {
+    acts[0] = X;
+    for (var l = 0; l < this.L; l++) {
+      var nin = this.sizes[l], nout = this.sizes[l + 1], Wl = this.W[l], bl = this.b[l];
+      var A = acts[l], Z = acts[l + 1], last = l === this.L - 1;
+      for (var n = 0; n < B; n++) {
+        var ao = n * nin, zo = n * nout;
+        for (var j = 0; j < nout; j++) {
+          var sum = bl[j], wo = j * nin;
+          for (var i = 0; i < nin; i++) sum += Wl[wo + i] * A[ao + i];
+          Z[zo + j] = (last || sum > 0) ? sum : 0;
+        }
+      }
+    }
+    return acts[this.L];
+  };
+
+  // backprop + Adam with global gradient-norm clipping
+  function Adam(net, lr, B) {
+    this.net = net; this.lr = lr; this.t = 0;
+    this.gW = []; this.gb = []; this.mW = []; this.vW = []; this.mb = []; this.vb = []; this.delta = [];
+    for (var l = 0; l < net.L; l++) {
+      var n = net.W[l].length, k = net.b[l].length;
+      this.gW.push(new Float32Array(n)); this.mW.push(new Float32Array(n)); this.vW.push(new Float32Array(n));
+      this.gb.push(new Float32Array(k)); this.mb.push(new Float32Array(k)); this.vb.push(new Float32Array(k));
+      this.delta.push(new Float32Array(B * net.sizes[l]));
+    }
+  }
+  Adam.prototype.backward = function (acts, dOut, B) {
+    var net = this.net, delta = dOut, l, i;
+    for (l = 0; l < net.L; l++) { this.gW[l].fill(0); this.gb[l].fill(0); }
+    for (l = net.L - 1; l >= 0; l--) {
+      var nin = net.sizes[l], nout = net.sizes[l + 1], A = acts[l], Wl = net.W[l];
+      var gW = this.gW[l], gb = this.gb[l], prev = l > 0 ? this.delta[l] : null;
+      if (prev) prev.fill(0);
+      for (var n = 0; n < B; n++) {
+        var ao = n * nin;
+        for (var j = 0; j < nout; j++) {
+          var d = delta[n * nout + j];
+          if (d === 0) continue;
+          gb[j] += d;
+          var wo = j * nin;
+          for (i = 0; i < nin; i++) {
+            gW[wo + i] += d * A[ao + i];
+            if (prev) prev[ao + i] += d * Wl[wo + i];
+          }
+        }
+      }
+      if (prev) { for (i = 0; i < prev.length; i++) if (A[i] <= 0) prev[i] = 0; }   // ReLU gradient
+      delta = prev;
+    }
+  };
+  Adam.prototype.step = function (clip) {
+    var net = this.net, l, i, sq = 0;
+    for (l = 0; l < net.L; l++) {
+      for (i = 0; i < this.gW[l].length; i++) sq += this.gW[l][i] * this.gW[l][i];
+      for (i = 0; i < this.gb[l].length; i++) sq += this.gb[l][i] * this.gb[l][i];
+    }
+    var norm = Math.sqrt(sq), scale = norm > clip ? clip / norm : 1;
+    this.t += 1;
+    var b1 = 0.9, b2 = 0.999, lrT = this.lr * Math.sqrt(1 - Math.pow(b2, this.t)) / (1 - Math.pow(b1, this.t));
+    function upd(P, G, M, V) {
+      for (var k = 0; k < P.length; k++) {
+        var g = G[k] * scale;
+        M[k] = b1 * M[k] + (1 - b1) * g;
+        V[k] = b2 * V[k] + (1 - b2) * g * g;
+        P[k] -= lrT * M[k] / (Math.sqrt(V[k]) + 1e-8);
+      }
+    }
+    for (l = 0; l < net.L; l++) {
+      upd(net.W[l], this.gW[l], this.mW[l], this.vW[l]);
+      upd(net.b[l], this.gb[l], this.mb[l], this.vb[l]);
+    }
+  };
+
+  // ----- the DQN agent: replay memory, target network, Double DQN targets, Huber loss -----
+  function Agent(cfg) {
+    var sizes = [OBS, cfg.hidden, cfg.hidden, ACTIONS.length], B = cfg.batch, cap = cfg.replay;
+    this.cfg = cfg;
+    this.net = new Net(sizes);
+    this.target = new Net(sizes);
+    this.target.copyFrom(this.net);
+    this.opt = new Adam(this.net, cfg.lr, B);
+    this.S = new Float32Array(cap * OBS); this.S2 = new Float32Array(cap * OBS);
+    this.A = new Uint8Array(cap); this.R = new Float32Array(cap); this.D = new Uint8Array(cap);
+    this.size = 0; this.ptr = 0; this.steps = 0; this.updates = 0;
+    this.bS = new Float32Array(B * OBS); this.bS2 = new Float32Array(B * OBS);
+    this.bA = new Int32Array(B); this.bR = new Float32Array(B); this.bD = new Uint8Array(B);
+    this.actsOnline = this.net.makeActs(B); this.actsNext = this.net.makeActs(B);
+    this.actsTarget = this.target.makeActs(B); this.actsOne = this.net.makeActs(1);
+    this.dOut = new Float32Array(B * ACTIONS.length);
+  }
+  Agent.prototype.epsilon = function () {
+    return 1 + Math.min(1, this.steps / this.cfg.epsDecay) * (EPS_END - 1);
+  };
+  Agent.prototype.qValues = function (s) { return this.net.forward(s, 1, this.actsOne); };
+  Agent.prototype.act = function (s, greedy) {
+    if (!greedy && Math.random() < this.epsilon()) return Math.floor(Math.random() * ACTIONS.length);
+    var q = this.qValues(s), best = 0;
+    for (var i = 1; i < q.length; i++) if (q[i] > q[best]) best = i;
+    return best;
+  };
+  Agent.prototype.remember = function (s, a, r, s2, done) {
+    var k = this.ptr;
+    this.S.set(s, k * OBS); this.S2.set(s2, k * OBS);
+    this.A[k] = a; this.R[k] = r; this.D[k] = done ? 1 : 0;
+    this.ptr = (k + 1) % this.cfg.replay;
+    this.size = Math.min(this.size + 1, this.cfg.replay);
+  };
+  Agent.prototype.learn = function () {
+    var cfg = this.cfg, B = cfg.batch, nA = ACTIONS.length, n, k;
+    if (this.size < Math.max(B, WARMUP)) return;
+    for (n = 0; n < B; n++) {
+      k = Math.floor(Math.random() * this.size);
+      this.bS.set(this.S.subarray(k * OBS, k * OBS + OBS), n * OBS);
+      this.bS2.set(this.S2.subarray(k * OBS, k * OBS + OBS), n * OBS);
+      this.bA[n] = this.A[k]; this.bR[n] = this.R[k]; this.bD[n] = this.D[k];
+    }
+    var qNext = this.net.forward(this.bS2, B, this.actsNext);       // online net picks the next action
+    var qTarg = this.target.forward(this.bS2, B, this.actsTarget);  // target net scores it (Double DQN)
+    var q = this.net.forward(this.bS, B, this.actsOnline);
+    this.dOut.fill(0);
+    for (n = 0; n < B; n++) {
+      var o = n * nA, best = 0;
+      for (k = 1; k < nA; k++) if (qNext[o + k] > qNext[o + best]) best = k;
+      var y = this.bR[n] + (this.bD[n] ? 0 : cfg.gamma * qTarg[o + best]);
+      var diff = q[o + this.bA[n]] - y;
+      this.dOut[o + this.bA[n]] = Math.max(-1, Math.min(1, diff)) / B;   // Huber loss gradient
+    }
+    this.opt.backward(this.actsOnline, this.dOut, B);
+    this.opt.step(10);
+    this.updates += 1;
+    if (this.updates % cfg.targetSync === 0) this.target.copyFrom(this.net);
+  };
+
+  // ----- training loop: runs the game headless, much faster than real time -----
+  function now() { return (window.performance && window.performance.now) ? window.performance.now() : Date.now(); }
+
+  function Trainer(cfg) {
+    this.cfg = cfg;
+    this.agent = new Agent(cfg);
+    this.episode = 0;
+    this.scores = [];
+    this.best = 0;
+    this.obs = new Float32Array(OBS);
+    this.next = new Float32Array(OBS);
+    this.stepsPerSec = 0;
+    this.newEpisode();
+  }
+  Trainer.prototype.newEpisode = function () {
+    // some episodes start close to the boss so the agent gets to practice that fight too
+    this.env = newGame("running", Math.random() < BOSS_PRACTICE ? { bossAt: 400 } : null);
+    observe(this.env, this.obs);
+    this.epSteps = 0;
+  };
+  Trainer.prototype.tick = function (budgetMs) {
+    var t0 = now(), ag = this.agent, steps = 0, result = "train", prev = game;
+    try {
+      while (now() - t0 < budgetMs) {
+        var g = this.env, a = ag.act(this.obs, false), c0 = g.events.coffee, b0 = g.events.boss;
+        game = g;
+        applyAction(a);
+        for (var f = 0; f < FRAME_SKIP && g.state === "running"; f++) update(STEP);
+        var dead = g.state === "over";
+        var r = dead ? R_DEATH : R_ALIVE + R_COFFEE * (g.events.coffee - c0) + R_BOSS * (g.events.boss - b0);
+        observe(g, this.next);
+        ag.remember(this.obs, a, r, this.next, dead);   // time-limit cutoffs are not stored as deaths
+        ag.steps += 1;
+        ag.learn();
+        this.obs.set(this.next);
+        this.epSteps += 1;
+        steps += 1;
+        if (dead || this.epSteps >= MAX_EP_STEPS) {
+          var sc = score(g);
+          this.scores.push(sc);
+          if (sc > this.best) this.best = sc;
+          this.episode += 1;
+          this.newEpisode();
+          if (this.episode % this.cfg.watchEvery === 0) { result = "watch"; break; }
+        }
+      }
+    } finally { game = prev; }
+    var dt = Math.max(1, now() - t0);
+    this.stepsPerSec = 0.9 * this.stepsPerSec + 0.1 * (steps * 1000 / dt);
+    return result;
+  };
+  Trainer.prototype.avgScore = function (n) {
+    var xs = this.scores.slice(-n);
+    if (!xs.length) return 0;
+    return Math.round(xs.reduce(function (s, x) { return s + x; }, 0) / xs.length);
+  };
+
+  // ----- hyperparameters shown to visitors -----
+  // Recommended values come from testing: several training runs per setting, each judged by
+  // 10 runs with no random moves after 30k / 60k / 120k steps.
+  var PARAMS = [
+    { key: "lr", label: "Learning rate", options: [0.0001, 0.0003, 0.001, 0.003], rec: 0.0003,
+      hint: "Step size of each network update. 0.0003 worked best in testing; 0.001 learns fast but often forgets what it learned, and 0.0001 is steady but slow." },
+    { key: "gamma", label: "Discount factor (γ)", options: [0.9, 0.95, 0.99, 0.995], rec: 0.95,
+      hint: "How far ahead the agent plans. 0.95 (about 1.3 seconds ahead) works best here; 0.99 made training noticeably less stable." },
+    { key: "hidden", label: "Hidden units per layer", options: [16, 32, 64, 128], rec: 64,
+      hint: "Width of the two hidden layers. 64 is the sweet spot: 128 is steady but about 3× slower per step, 32 is fast but less reliable." },
+    { key: "batch", label: "Batch size", options: [32, 64, 128], rec: 32,
+      hint: "Past experiences learned from per update. 32 trains twice as fast as 64 and learned just as well." },
+    { key: "replay", label: "Replay memory", options: [5000, 20000, 50000], rec: 50000,
+      hint: "How many past experiences it remembers. Bigger is safer; small memories forget rare situations like the boss." },
+    { key: "epsDecay", label: "Exploration decay (steps)", options: [5000, 20000, 60000], rec: 20000,
+      hint: "How long it keeps trying random moves before trusting itself. 20,000 works well; 60,000 learns more slowly." },
+    { key: "targetSync", label: "Target network sync (updates)", options: [100, 500, 2000], rec: 2000,
+      hint: "How often the slow 'target' copy of the network is refreshed. Every 2,000 updates was clearly the most stable; refreshing more often makes it chase its own tail." },
+    { key: "watchEvery", label: "Show a run every N episodes", options: [5, 10, 25, 50], rec: 10,
+      hint: "How often training pauses so you can watch the current policy play at normal speed. You can change this while it trains." }
+  ];
+
+  function recommendedConfig() {
+    var cfg = {};
+    PARAMS.forEach(function (p) { cfg[p.key] = p.rec; });
+    return cfg;
+  }
+
+  // ---------- main loop ----------
+  var mode = "human";            // "human" | "ai"
+  var ai = {
+    phase: "idle",               // "idle" | "training" | "paused" | "watching" | "result"
+    trainer: null,
+    watch: null,                 // the game being shown during a watched run
+    watchFrame: 0,
+    watchTime: 0,
+    q: null,
+    resultUntil: 0,
+    cfg: recommendedConfig()
+  };
+  var acc = 0, last = null, lastStats = 0;
+
+  function humanFrame(dt) {
+    acc += dt;
+    while (acc >= STEP) { update(STEP); acc -= STEP; }
+    if (human.state === "running") scoreEl.textContent = String(score());
+    if (human.state === "over" && !human.scored) {
+      human.scored = true;
+      var s = score();
+      if (s > best) { best = s; writeBest(s); human.newBest = true; }
+      bestEl.textContent = String(best);
+      scoreEl.textContent = String(s);
+    }
+    draw();
+  }
+
+  function aiFrame(dt, ts) {
+    var tr = ai.trainer;
+    if (ai.phase === "training") {
+      if (tr.tick(10) === "watch") startWatch();
+      draw(tr.env);
+      overlay("TRAINING  ·  episode " + (tr.episode + 1) + "  ·  fast-forward");
+    } else if (ai.phase === "watching") {
+      var g = ai.watch, agent = tr.agent, obs = new Float32Array(OBS);
+      acc += dt;
+      withGame(g, function () {
+        while (acc >= STEP && g.state === "running") {
+          if (ai.watchFrame % FRAME_SKIP === 0) {
+            observe(g, obs);
+            ai.q = Array.prototype.slice.call(agent.qValues(obs));
+            var best = 0;
+            for (var i = 1; i < ai.q.length; i++) if (ai.q[i] > ai.q[best]) best = i;
+            ai.lastAction = best;
+            applyAction(best);
+          }
+          update(STEP);
+          ai.watchFrame += 1;
+          ai.watchTime += STEP;
+          acc -= STEP;
+        }
+      });
+      scoreEl.textContent = String(withGame(g, score));
+      draw(g);
+      overlay("EPISODE " + tr.episode + "  ·  no random moves, just what it has learned");
+      drawQBars();
+      if (g.state === "over" || ai.watchTime >= WATCH_CAP) endWatch(ts);
+    } else if (ai.phase === "result") {
+      draw(ai.watch);
+      overlay(ai.resultText);
+      if (ts >= ai.resultUntil) { ai.phase = "training"; updateControls(); }
+    } else {
+      draw(tr ? tr.env : ai.watch || human);
+      overlay(ai.phase === "paused" ? "PAUSED" : "Press “Start training” below");
+    }
+    if (ts - lastStats > 250) { lastStats = ts; updateStats(); }
+  }
+
+  function startWatch() {
+    ai.watch = newGame("running");
+    ai.watchFrame = 0; ai.watchTime = 0; acc = 0; ai.q = null;
+    ai.phase = "watching";
+    updateControls();
+    updateStats();
+    drawChart();
+  }
+
+  function endWatch(ts) {
+    var g = ai.watch, s = withGame(g, score);
+    ai.resultText = g.state === "over"
+      ? "Episode " + ai.trainer.episode + ": scored " + s + ". Back to training…"
+      : "Episode " + ai.trainer.episode + ": still going after " + WATCH_CAP + "s (" + s + ")! Back to training…";
+    if (g.state === "over") g.state = "running";        // hide the human game-over screen
+    g.shake = 0;
+    ai.phase = "result";
+    ai.resultUntil = ts + 1800;
+    updateControls();
+  }
+
+  function overlay(text) {
+    var c = palette;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "left";
+    var w = ctx.measureText(text).width + 12;
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = c.bg; ctx.fillRect(6, H - 22, w, 16);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = c.theme; ctx.fillText(text, 12, H - 10);
+  }
+
+  function drawQBars() {
+    if (!ai.q) return;
+    var c = palette, x0 = W - 168, y0 = H - 66, lo = Math.min.apply(null, ai.q), hi = Math.max.apply(null, ai.q);
+    var span = Math.max(1e-6, hi - lo);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.globalAlpha = 0.85; ctx.fillStyle = c.bg; ctx.fillRect(x0 - 8, y0 - 16, 168, 62); ctx.globalAlpha = 1;
+    ctx.font = "10px monospace"; ctx.textAlign = "left";
+    ctx.fillStyle = c.muted; ctx.fillText("Q-values (what it expects)", x0, y0 - 4);
+    for (var i = 0; i < ai.q.length; i++) {
+      var y = y0 + 4 + i * 13, frac = 0.15 + 0.85 * (ai.q[i] - lo) / span;
+      ctx.fillStyle = i === ai.lastAction ? c.theme : c.muted;
+      ctx.fillText(ACTIONS[i], x0, y + 8);
+      ctx.fillRect(x0 + 38, y, 72 * frac, 9);
+      ctx.fillText(ai.q[i].toFixed(2), x0 + 116, y + 8);
+    }
+  }
+
   function frame(ts) {
     if (last === null) last = ts;
     var dt = Math.min(0.05, (ts - last) / 1000);   // clamp so a background tab doesn't teleport the world
     last = ts;
-    update(dt);
-    draw();
+    if (mode === "human") humanFrame(dt); else aiFrame(dt, ts);
     window.requestAnimationFrame(frame);
   }
 
-  // ---------- input ----------
+  // ---------- AI panel UI ----------
+  var aiToggle = document.getElementById("ai-toggle");
+  var aiPanel = document.getElementById("ai-panel");
+  var aiStart = document.getElementById("ai-start");
+  var aiReset = document.getElementById("ai-reset");
+  var aiSkip = document.getElementById("ai-skip");
+  var aiStatus = document.getElementById("ai-status");
+  var aiParams = document.getElementById("ai-param-list");
+  var aiDefaults = document.getElementById("ai-defaults");
+  var chart = document.getElementById("ai-chart");
+  var statEls = {
+    episodes: document.getElementById("ai-episodes"),
+    steps: document.getElementById("ai-steps"),
+    eps: document.getElementById("ai-eps"),
+    avg: document.getElementById("ai-avg"),
+    best: document.getElementById("ai-best"),
+    speed: document.getElementById("ai-speed")
+  };
+
+  function buildParams() {
+    aiParams.innerHTML = "";
+    PARAMS.forEach(function (p) {
+      var row = document.createElement("div");
+      row.className = "ai-param";
+      var label = document.createElement("label");
+      label.htmlFor = "ai-p-" + p.key;
+      label.textContent = p.label;
+      var sel = document.createElement("select");
+      sel.id = "ai-p-" + p.key;
+      p.options.forEach(function (v) {
+        var opt = document.createElement("option");
+        opt.value = String(v);
+        opt.textContent = String(v) + (v === p.rec ? " (recommended)" : "");
+        if (v === ai.cfg[p.key]) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener("change", function () { ai.cfg[p.key] = Number(sel.value); });
+      var hint = document.createElement("p");
+      hint.className = "ai-hint";
+      hint.textContent = p.hint;
+      row.appendChild(label); row.appendChild(sel); row.appendChild(hint);
+      aiParams.appendChild(row);
+    });
+  }
+
+  function paramsLocked(locked) {
+    PARAMS.forEach(function (p) {
+      var el = document.getElementById("ai-p-" + p.key);
+      // "show a run every N" can change any time; the rest need a reset
+      if (el) el.disabled = locked && p.key !== "watchEvery";
+    });
+    aiDefaults.disabled = locked;
+  }
+
+  function updateControls() {
+    var started = !!ai.trainer;
+    aiStart.textContent = ai.phase === "idle" ? "Start training" :
+                          ai.phase === "paused" ? "Resume" : "Pause";
+    aiSkip.hidden = ai.phase !== "watching";
+    aiReset.disabled = !started;
+    paramsLocked(started);
+    aiStatus.textContent =
+      ai.phase === "idle" ? "Pick hyperparameters (or keep the recommended ones), then start training." :
+      ai.phase === "training" ? "Training: playing at high speed and learning from every move." :
+      ai.phase === "watching" ? "Watching the current policy play at normal speed." :
+      ai.phase === "result" ? "Back to training in a moment…" :
+      "Paused. Resume to continue, or Reset to change hyperparameters.";
+  }
+
+  function updateStats() {
+    var tr = ai.trainer;
+    statEls.episodes.textContent = tr ? String(tr.episode) : "0";
+    statEls.steps.textContent = tr ? tr.agent.steps.toLocaleString() : "0";
+    statEls.eps.textContent = tr ? tr.agent.epsilon().toFixed(2) : "1.00";
+    statEls.avg.textContent = tr ? String(tr.avgScore(20)) : "-";
+    statEls.best.textContent = tr ? String(tr.best) : "-";
+    statEls.speed.textContent = tr && ai.phase === "training" ? Math.round(tr.stepsPerSec).toLocaleString() + "/s" : "-";
+  }
+
+  function drawChart() {
+    var cctx = chart.getContext("2d"), c = palette;
+    var cssW = chart.clientWidth || 600, cssH = 110, dpr = window.devicePixelRatio || 1;
+    chart.style.height = cssH + "px";
+    chart.width = Math.round(cssW * dpr); chart.height = Math.round(cssH * dpr);
+    cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cctx.fillStyle = c.bg; cctx.fillRect(0, 0, cssW, cssH);
+    var xs = ai.trainer ? ai.trainer.scores : [];
+    cctx.font = "10px monospace"; cctx.fillStyle = c.muted; cctx.textAlign = "left";
+    if (xs.length < 2) { cctx.fillText("Score per episode will appear here.", 8, 16); return; }
+    var hi = Math.max.apply(null, xs.concat([100])), pad = 6;
+    function X(i) { return pad + i * (cssW - 2 * pad) / (xs.length - 1); }
+    function Y(v) { return cssH - pad - v * (cssH - 2 * pad - 12) / hi; }
+    cctx.fillStyle = c.muted;
+    for (var i = 0; i < xs.length; i++) cctx.fillRect(X(i) - 1, Y(xs[i]) - 1, 2, 2);
+    cctx.strokeStyle = c.theme; cctx.lineWidth = 2; cctx.beginPath();
+    var sum = 0;
+    for (i = 0; i < xs.length; i++) {
+      sum += xs[i]; if (i >= 20) sum -= xs[i - 20];
+      var avg = sum / Math.min(i + 1, 20);
+      if (i === 0) cctx.moveTo(X(i), Y(avg)); else cctx.lineTo(X(i), Y(avg));
+    }
+    cctx.stroke();
+    cctx.fillStyle = c.muted;
+    cctx.fillText("best " + Math.max.apply(null, xs), 8, 12);
+    cctx.fillStyle = c.theme; cctx.textAlign = "right";
+    cctx.fillText("average of last 20", cssW - 8, 12);
+  }
+
+  aiToggle.addEventListener("click", function () {
+    if (mode === "human") {
+      mode = "ai";
+      aiPanel.hidden = false;
+      aiToggle.textContent = "Back to playing myself";
+      aiToggle.classList.add("ai-on");
+      acc = 0;
+    } else {
+      if (ai.phase === "training" || ai.phase === "watching" || ai.phase === "result") ai.phase = "paused";
+      mode = "human";
+      aiPanel.hidden = true;
+      aiToggle.textContent = "Use AI?";
+      aiToggle.classList.remove("ai-on");
+      resetHuman("ready");
+      scoreEl.textContent = "0";
+      acc = 0;
+    }
+    updateControls();
+    drawChart();
+  });
+
+  aiStart.addEventListener("click", function () {
+    if (ai.phase === "idle") { ai.trainer = new Trainer(ai.cfg); ai.phase = "training"; }
+    else if (ai.phase === "paused") ai.phase = "training";
+    else ai.phase = "paused";
+    acc = 0;
+    updateControls();
+  });
+
+  aiReset.addEventListener("click", function () {
+    ai.trainer = null; ai.watch = null; ai.q = null; ai.phase = "idle";
+    updateControls(); updateStats(); drawChart();
+  });
+
+  aiSkip.addEventListener("click", function () { if (ai.phase === "watching") endWatch(last || 0); });
+
+  aiDefaults.addEventListener("click", function () { ai.cfg = recommendedConfig(); buildParams(); updateControls(); });
+
+  // ---------- input (human mode only) ----------
   function isUpKey(e) { return e.key === "ArrowUp" || e.key === "w" || e.key === "W"; }
   function isDownKey(e) { return e.key === "ArrowDown" || e.key === "s" || e.key === "S"; }
 
   // keys work anywhere on the page while the game is on screen, so players don't have to click it first
   function gameKeysActive() {
+    if (mode !== "human") return false;
     if (document.activeElement === canvas) return true;
     var tag = (document.activeElement && document.activeElement.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") return false;
@@ -640,6 +1322,7 @@ nav_order: 6
   // touch / mouse: top half jumps, holding the bottom half drops or crouches
   var downPointer = null;
   canvas.addEventListener("pointerdown", function (e) {
+    if (mode !== "human") return;
     e.preventDefault();
     canvas.focus();
     var r = canvas.getBoundingClientRect();
@@ -656,17 +1339,19 @@ nav_order: 6
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
 
-  window.addEventListener("resize", resize);
+  window.addEventListener("resize", function () { resize(); drawChart(); });
   document.addEventListener("visibilitychange", function () { last = null; });
-  new MutationObserver(function () { readColors(); }).observe(document.documentElement, {
+  new MutationObserver(function () { readColors(); drawChart(); }).observe(document.documentElement, {
     attributes: true, attributeFilter: ["data-theme"]
   });
   if (window.matchMedia) {
     var mq = window.matchMedia("(prefers-color-scheme: dark)");
-    if (mq.addEventListener) mq.addEventListener("change", readColors);
+    if (mq.addEventListener) mq.addEventListener("change", function () { readColors(); drawChart(); });
   }
 
-  reset("ready");
+  resetHuman("ready");
+  buildParams();
+  updateControls();
   resize();
   window.requestAnimationFrame(frame);
 })();
