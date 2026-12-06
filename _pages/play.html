@@ -1,0 +1,462 @@
+---
+layout: page
+permalink: /play/
+title: play
+description: Deadline Dash. Outrun the deadlines, dodge Reviewer 2, grab the coffee.
+nav: true
+nav_order: 6
+---
+
+<style>
+  .dd-wrap { max-width: 760px; margin: 0 auto; }
+  .dd-stats {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem 1rem;
+    font-family: monospace; font-size: 0.95rem; color: var(--global-text-color); margin-bottom: 0.4rem;
+  }
+  .dd-stats b { color: var(--global-theme-color); }
+  .dd-canvas {
+    display: block; width: 100%; touch-action: none; user-select: none; -webkit-user-select: none;
+    border: 1px solid var(--global-divider-color); border-radius: 6px; outline: none; cursor: pointer;
+  }
+  .dd-canvas:focus-visible { box-shadow: 0 0 0 2px var(--global-theme-color); }
+  .dd-help { font-size: 0.9rem; color: var(--global-text-color-light); margin-top: 0.8rem; }
+  .dd-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; font-size: 0.9rem; color: var(--global-text-color); margin-top: 0.4rem; }
+</style>
+
+<div class="dd-wrap">
+  <div class="dd-stats" aria-live="off">
+    <span>Score: <b id="dd-score">0</b></span>
+    <span>Best: <b id="dd-best">0</b></span>
+  </div>
+
+  <canvas id="dd-canvas" class="dd-canvas" tabindex="0"
+          aria-label="Deadline Dash. Press Space or tap to jump, press again in the air to double jump."></canvas>
+
+  <p class="dd-help">
+    <b>Space</b> / <b>↑</b> / <b>tap</b> to jump. Press again in mid-air for a double jump.
+  </p>
+  <div class="dd-legend">
+    <span>🐛 bugs and 📚 deadlines: jump over them</span>
+    <span>☁️ Reviewer 2: don't jump into it</span>
+    <span>☕ coffee: +50</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- constants (logical units; canvas is scaled to fit) ----------
+  var W = 760, H = 230, GROUND = 190;
+  var GRAVITY = 2300, JUMP_V = 760, DOUBLE_JUMP_V = 640;
+  var START_SPEED = 330, MAX_SPEED = 820, ACCEL = 9;   // px/s, px/s per second
+  var STORAGE_KEY = "deadline-dash-best";
+
+  var canvas = document.getElementById("dd-canvas");
+  var ctx = canvas.getContext("2d");
+  var scoreEl = document.getElementById("dd-score");
+  var bestEl = document.getElementById("dd-best");
+
+  var best = readBest();
+  bestEl.textContent = String(best);
+
+  var game;   // reset() fills this in
+
+  function readBest() {
+    try { var v = parseInt(window.localStorage.getItem(STORAGE_KEY), 10); return isNaN(v) ? 0 : v; }
+    catch (e) { return 0; }
+  }
+  function writeBest(v) {
+    try { window.localStorage.setItem(STORAGE_KEY, String(v)); } catch (e) { /* ignore */ }
+  }
+
+  function reset(state) {
+    game = {
+      state: state,               // "ready" | "running" | "over"
+      speed: START_SPEED,
+      distance: 0,
+      bonus: 0,
+      time: 0,
+      nextSpawn: 1.1,
+      sinceSpawn: 9,
+      lastKind: null,
+      nextCoffee: 2.5,
+      obstacles: [],
+      coffees: [],
+      popups: [],
+      shake: 0,
+      player: { x: 70, y: GROUND, vy: 0, w: 26, h: 38, jumps: 0, grounded: true },
+      clouds: [
+        { x: 120, y: 40, s: 1 }, { x: 430, y: 62, s: 0.8 }, { x: 650, y: 34, s: 1.1 }
+      ]
+    };
+  }
+
+  function score() { return Math.floor(game.distance / 12) + game.bonus; }
+
+  // ---------- colors from the site theme ----------
+  var palette = null;
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || "").trim() || f; }
+    palette = {
+      bg: v("--global-bg-color", "#fff"),
+      text: v("--global-text-color", "#000"),
+      muted: v("--global-text-color-light", "#828282"),
+      theme: v("--global-theme-color", "#b509ac"),
+      divider: v("--global-divider-color", "rgba(0,0,0,.1)")
+    };
+  }
+
+  // ---------- sizing ----------
+  var scale = 1;
+  function resize() {
+    var cssW = canvas.clientWidth || W;
+    var cssH = Math.round(cssW * H / W);
+    var dpr = window.devicePixelRatio || 1;
+    canvas.style.height = cssH + "px";
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    scale = (cssW / W) * dpr;
+    draw();
+  }
+
+  // ---------- spawning ----------
+  function spawnObstacle() {
+    var r = Math.random();
+    var difficulty = (game.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+    // fairness: you can't be mid-jump over a ground obstacle when Reviewer 2 arrives,
+    // and you need a moment after ducking under Reviewer 2 before the next jump
+    if (r >= 0.78 && game.lastKind && game.lastKind !== "reviewer" && game.sinceSpawn < 1.05) r = 0;
+    if (r < 0.78 && game.lastKind === "reviewer" && game.sinceSpawn < 0.8) r = 0.9;
+    game.sinceSpawn = 0;
+    if (r < 0.42) {
+      game.obstacles.push({ kind: "bug", x: W + 20, y: GROUND, w: 30, h: 20 });
+      game.lastKind = "bug";
+    } else if (r < 0.78) {
+      var tall = 34 + Math.floor(Math.random() * (difficulty > 0.4 ? 30 : 18));
+      game.obstacles.push({ kind: "stack", x: W + 20, y: GROUND, w: 24 + (Math.random() < 0.3 ? 18 : 0), h: tall });
+      game.lastKind = "stack";
+    } else {
+      // Reviewer 2 floats just above head height: stay grounded to pass under it
+      game.obstacles.push({ kind: "reviewer", x: W + 20, y: GROUND - 50, w: 50, h: 28, bob: Math.random() * 6 });
+      game.lastKind = "reviewer";
+    }
+    // gap in seconds; shrinks a little as speed rises but stays fair for double jumps
+    var minGap = 0.95 - 0.15 * difficulty;   // always longer than one jump (~0.66s airtime)
+    game.nextSpawn = minGap + Math.random() * 0.9;
+  }
+
+  function spawnCoffee() {
+    var high = Math.random() < 0.5;
+    game.coffees.push({ x: W + 20, y: high ? GROUND - 105 : GROUND - 70, w: 18, h: 22, t: 0 });
+    game.nextCoffee = 2.5 + Math.random() * 4;
+  }
+
+  // ---------- update ----------
+  function hit(a, b, inset) {
+    return a.x + inset < b.x + b.w - inset && a.x + a.w - inset > b.x + inset &&
+           a.y - a.h + inset < b.y - inset && a.y - inset > b.y - b.h + inset;
+  }
+
+  function update(dt) {
+    var p = game.player;
+    game.time += dt;
+
+    // clouds drift even on the start screen
+    game.clouds.forEach(function (c) {
+      c.x -= (game.state === "running" ? game.speed * 0.15 : 12) * dt;
+      if (c.x < -60) { c.x = W + 40 + Math.random() * 80; c.y = 28 + Math.random() * 45; }
+    });
+
+    game.popups = game.popups.filter(function (q) { q.t += dt; return q.t < 0.8; });
+    if (game.shake > 0) game.shake = Math.max(0, game.shake - dt);
+    if (game.state !== "running") return;
+
+    game.speed = Math.min(MAX_SPEED, game.speed + ACCEL * dt);
+    game.distance += game.speed * dt;
+
+    // player physics
+    p.vy += GRAVITY * dt;
+    p.y += p.vy * dt;
+    if (p.y >= GROUND) { p.y = GROUND; p.vy = 0; p.jumps = 0; p.grounded = true; }
+
+    // spawn
+    game.nextSpawn -= dt;
+    game.sinceSpawn += dt;
+    if (game.nextSpawn <= 0) spawnObstacle();
+    game.nextCoffee -= dt;
+    if (game.nextCoffee <= 0) spawnCoffee();
+
+    // move world
+    var dx = game.speed * dt;
+    game.obstacles.forEach(function (o) { o.x -= dx * (o.kind === "reviewer" ? 1.15 : 1); });
+    game.obstacles = game.obstacles.filter(function (o) { return o.x + o.w > -10; });
+    game.coffees.forEach(function (c) { c.x -= dx; c.t += dt; });
+
+    // collisions
+    var box = { x: p.x, y: p.y, w: p.w, h: p.h };
+    for (var i = 0; i < game.obstacles.length; i++) {
+      var o = game.obstacles[i];
+      var ob = { x: o.x, y: o.kind === "reviewer" ? o.y + Math.sin(game.time * 4 + o.bob) * 4 : o.y, w: o.w, h: o.h };
+      if (hit(box, ob, 5)) { gameOver(o.kind); return; }
+    }
+    game.coffees = game.coffees.filter(function (c) {
+      if (hit(box, { x: c.x, y: c.y, w: c.w, h: c.h }, 0)) {
+        game.bonus += 50;
+        game.popups.push({ x: c.x, y: c.y - 26, t: 0 });
+        return false;
+      }
+      return c.x + c.w > -10;
+    });
+
+    scoreEl.textContent = String(score());
+  }
+
+  var DEATH_LINES = {
+    bug: "A bug got you. Time to debug.",
+    stack: "Buried by deadlines.",
+    reviewer: "Reviewer 2 says: major revisions."
+  };
+
+  function gameOver(kind) {
+    game.state = "over";
+    game.reason = DEATH_LINES[kind];
+    game.shake = 0.25;
+    var s = score();
+    if (s > best) { best = s; writeBest(s); game.newBest = true; }
+    bestEl.textContent = String(best);
+    scoreEl.textContent = String(s);
+  }
+
+  function jump() {
+    if (game.state === "ready") { game.state = "running"; }
+    else if (game.state === "over") {
+      if (game.shake > 0) return;      // brief pause so a held key doesn't instantly restart
+      reset("running"); scoreEl.textContent = "0"; return;
+    }
+    var p = game.player;
+    if (p.grounded) { p.vy = -JUMP_V; p.grounded = false; p.jumps = 1; }
+    else if (p.jumps < 2) { p.vy = -DOUBLE_JUMP_V; p.jumps = 2; }
+  }
+
+  // ---------- drawing ----------
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawPlayer(p) {
+    var c = palette, x = p.x, top = p.y - p.h;
+    var run = game.state === "running" && p.grounded;
+    var phase = run ? Math.sin(game.distance / 9) : 0;
+
+    // legs
+    ctx.strokeStyle = c.text; ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x + 9, p.y - 10); ctx.lineTo(x + 9 + phase * 5, p.y);
+    ctx.moveTo(x + 17, p.y - 10); ctx.lineTo(x + 17 - phase * 5, p.y);
+    ctx.stroke();
+
+    // body (hoodie in theme color)
+    ctx.fillStyle = c.theme;
+    roundRect(x + 2, top + 14, p.w - 4, p.h - 24, 6); ctx.fill();
+
+    // laptop under the arm
+    ctx.fillStyle = c.muted;
+    ctx.fillRect(x + p.w - 6, top + 22, 12, 8);
+
+    // head
+    ctx.fillStyle = c.text;
+    ctx.beginPath(); ctx.arc(x + p.w / 2, top + 8, 9, 0, 6.283); ctx.fill();
+
+    // glasses
+    ctx.strokeStyle = c.bg; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x + p.w / 2 + 1, top + 7, 2.8, 0, 6.283);
+    ctx.moveTo(x + p.w / 2 + 9.6, top + 7);
+    ctx.arc(x + p.w / 2 + 6.8, top + 7, 2.8, 0, 6.283);
+    ctx.stroke();
+
+    if (game.state === "over") {
+      ctx.fillStyle = c.text; ctx.font = "bold 14px monospace"; ctx.textAlign = "center";
+      ctx.fillText("x_x", x + p.w / 2, top - 6);
+    }
+  }
+
+  function drawBug(o) {
+    var c = palette, cx = o.x + o.w / 2, cy = o.y - 9;
+    var wiggle = Math.sin(game.time * 20) * 2;
+    ctx.strokeStyle = c.text; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var i = -1; i <= 1; i++) {
+      ctx.moveTo(cx + i * 7, cy); ctx.lineTo(cx + i * 7 - 4, o.y + (i === 0 ? wiggle : -wiggle) * 0.5);
+      ctx.moveTo(cx + i * 7, cy); ctx.lineTo(cx + i * 7 + 4, o.y + (i === 0 ? -wiggle : wiggle) * 0.5);
+    }
+    ctx.moveTo(o.x + 2, cy - 5); ctx.lineTo(o.x - 4, cy - 12);
+    ctx.stroke();
+    ctx.fillStyle = c.text;
+    ctx.beginPath(); ctx.ellipse(cx, cy, o.w / 2, 8, 0, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = c.bg; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8); ctx.stroke();
+  }
+
+  function drawStack(o) {
+    var c = palette, n = Math.max(3, Math.round(o.h / 9)), bh = o.h / n;
+    for (var i = 0; i < n; i++) {
+      var off = (i % 2 ? 2 : -2);
+      ctx.fillStyle = i % 3 === 0 ? c.theme : c.text;
+      ctx.fillRect(o.x + off, o.y - (i + 1) * bh, o.w, bh - 1.5);
+    }
+    ctx.fillStyle = c.muted; ctx.font = "10px monospace"; ctx.textAlign = "center";
+    ctx.fillText("DUE", o.x + o.w / 2, o.y - o.h - 5);
+  }
+
+  function drawReviewer(o) {
+    var c = palette, y = o.y + Math.sin(game.time * 4 + o.bob) * 4, top = y - o.h;
+    ctx.fillStyle = c.text;
+    ctx.beginPath();
+    ctx.arc(o.x + 12, top + 16, 12, 0, 6.283);
+    ctx.arc(o.x + 26, top + 11, 14, 0, 6.283);
+    ctx.arc(o.x + 40, top + 16, 11, 0, 6.283);
+    ctx.fill();
+    ctx.fillRect(o.x + 6, top + 16, o.w - 12, 12);
+    // grumpy face
+    ctx.strokeStyle = c.bg; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(o.x + 17, top + 9); ctx.lineTo(o.x + 23, top + 12);
+    ctx.moveTo(o.x + 35, top + 9); ctx.lineTo(o.x + 29, top + 12);
+    ctx.moveTo(o.x + 19, top + 21); ctx.quadraticCurveTo(o.x + 26, top + 16, o.x + 33, top + 21);
+    ctx.stroke();
+    ctx.fillStyle = c.theme; ctx.font = "bold 10px monospace"; ctx.textAlign = "center";
+    ctx.fillText("R2", o.x + o.w / 2, top - 3);
+  }
+
+  function drawCoffee(cf) {
+    var c = palette, y = cf.y + Math.sin(cf.t * 5) * 3, top = y - cf.h;
+    ctx.fillStyle = c.theme;
+    ctx.beginPath();
+    ctx.moveTo(cf.x, top + 6); ctx.lineTo(cf.x + cf.w, top + 6);
+    ctx.lineTo(cf.x + cf.w - 3, y); ctx.lineTo(cf.x + 3, y); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = c.theme; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cf.x + cf.w, top + 13, 4, -1.4, 1.4); ctx.stroke();
+    ctx.strokeStyle = c.muted; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cf.x + 6, top + 2); ctx.quadraticCurveTo(cf.x + 9, top - 3, cf.x + 6, top - 7);
+    ctx.moveTo(cf.x + 12, top + 2); ctx.quadraticCurveTo(cf.x + 15, top - 3, cf.x + 12, top - 7);
+    ctx.stroke();
+  }
+
+  function drawCloud(cl) {
+    ctx.fillStyle = palette.divider;
+    ctx.beginPath();
+    ctx.arc(cl.x, cl.y, 10 * cl.s, 0, 6.283);
+    ctx.arc(cl.x + 14 * cl.s, cl.y - 5 * cl.s, 13 * cl.s, 0, 6.283);
+    ctx.arc(cl.x + 30 * cl.s, cl.y, 10 * cl.s, 0, 6.283);
+    ctx.fill();
+  }
+
+  function centerText(lines) {
+    ctx.textAlign = "center";
+    lines.forEach(function (l, i) {
+      ctx.fillStyle = l.color; ctx.font = l.font;
+      ctx.fillText(l.text, W / 2, 82 + i * 26);
+    });
+  }
+
+  function draw() {
+    if (!palette) readColors();
+    var c = palette;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (game.shake > 0) ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+
+    ctx.fillStyle = c.bg; ctx.fillRect(-10, -10, W + 20, H + 20);
+    game.clouds.forEach(drawCloud);
+
+    // ground with scrolling texture
+    ctx.strokeStyle = c.text; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, GROUND + 0.5); ctx.lineTo(W, GROUND + 0.5); ctx.stroke();
+    ctx.fillStyle = c.muted;
+    var off = game.distance % 40;
+    for (var gx = -off; gx < W; gx += 40) {
+      ctx.fillRect(gx, GROUND + 8, 6, 1.5);
+      ctx.fillRect(gx + 22, GROUND + 15, 3, 1.5);
+    }
+
+    game.coffees.forEach(drawCoffee);
+    game.obstacles.forEach(function (o) {
+      if (o.kind === "bug") drawBug(o); else if (o.kind === "stack") drawStack(o); else drawReviewer(o);
+    });
+    drawPlayer(game.player);
+
+    game.popups.forEach(function (q) {
+      ctx.globalAlpha = 1 - q.t / 0.8;
+      ctx.fillStyle = c.theme; ctx.font = "bold 13px monospace"; ctx.textAlign = "center";
+      ctx.fillText("+50", q.x + 9, q.y - q.t * 30);
+      ctx.globalAlpha = 1;
+    });
+
+    if (game.state === "ready") {
+      centerText([
+        { text: "DEADLINE DASH", font: "bold 22px monospace", color: c.text },
+        { text: "Press Space or tap to start", font: "14px monospace", color: c.muted }
+      ]);
+    } else if (game.state === "over") {
+      centerText([
+        { text: game.reason, font: "bold 18px monospace", color: c.text },
+        { text: (game.newBest ? "New best: " : "Score: ") + score(), font: "14px monospace", color: game.newBest ? c.theme : c.muted },
+        { text: "Space or tap to resubmit", font: "13px monospace", color: c.muted }
+      ]);
+    }
+  }
+
+  // ---------- loop ----------
+  var last = null;
+  function frame(ts) {
+    if (last === null) last = ts;
+    var dt = Math.min(0.05, (ts - last) / 1000);   // clamp so a background tab doesn't teleport the world
+    last = ts;
+    update(dt);
+    draw();
+    window.requestAnimationFrame(frame);
+  }
+
+  // ---------- input ----------
+  function isJumpKey(e) { return e.code === "Space" || e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W"; }
+
+  canvas.addEventListener("keydown", function (e) {
+    if (isJumpKey(e)) { e.preventDefault(); if (!e.repeat) jump(); }
+  });
+  // also accept Space anywhere on the page while the game is in view and running,
+  // so players don't have to click the canvas first
+  window.addEventListener("keydown", function (e) {
+    if (document.activeElement === canvas || !isJumpKey(e)) return;
+    var tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A") return;
+    var r = canvas.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) return;
+    e.preventDefault();
+    if (!e.repeat) jump();
+  });
+  canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); canvas.focus(); jump(); });
+
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", function () { last = null; });
+  new MutationObserver(function () { readColors(); }).observe(document.documentElement, {
+    attributes: true, attributeFilter: ["data-theme"]
+  });
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: dark)");
+    if (mq.addEventListener) mq.addEventListener("change", readColors);
+  }
+
+  reset("ready");
+  resize();
+  window.requestAnimationFrame(frame);
+})();
+</script>
